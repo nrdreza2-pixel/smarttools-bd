@@ -79,20 +79,25 @@ jobs:
                       keyPassword "android"
                   }
               }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.debug
+                  }
+              }
           }
           EOF
 
-      - name: Build Debug APK
+      - name: Build Release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: smarttools-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
       - name: Publish release for in-app update
@@ -101,7 +106,7 @@ jobs:
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
         run: |
           export VERSION=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/debug/app-debug.apk "SmartTools-BD-$VERSION.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "SmartTools-BD-$VERSION.apk"
           if gh release create "v$VERSION" "SmartTools-BD-$VERSION.apk" --title "SmartTools BD $VERSION" --notes "v$VERSION" --latest; then
             node <<'EOF'
           const crypto = require('crypto');
