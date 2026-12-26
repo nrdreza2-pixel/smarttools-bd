@@ -46,6 +46,7 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode $(node -p "require('./package.json').build")/" "$GRADLE_FILE"
           sed -i "s/versionName \"[^\"]*\"/versionName \"$(node -p "require('./package.json').version")\"/" "$GRADLE_FILE"
           MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' "$MANIFEST"
           if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           fi
@@ -97,8 +98,30 @@ jobs:
       - name: Publish release for in-app update
         env:
           GH_TOKEN: ${{ github.token }}
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
         run: |
-          VERSION=$(node -p "require('./package.json').version")
+          export VERSION=$(node -p "require('./package.json').version")
           cp android/app/build/outputs/apk/debug/app-debug.apk "SmartTools-BD-$VERSION.apk"
-          gh release create "v$VERSION" "SmartTools-BD-$VERSION.apk" --title "SmartTools BD $VERSION" --notes "v$VERSION" --latest \
-            || gh release upload "v$VERSION" "SmartTools-BD-$VERSION.apk" --clobber
+          if gh release create "v$VERSION" "SmartTools-BD-$VERSION.apk" --title "SmartTools BD $VERSION" --notes "v$VERSION" --latest; then
+            node <<'EOF'
+          const crypto = require('crypto');
+          (async () => {
+            if (!process.env.FCM_SERVICE_ACCOUNT) return console.log('::warning::FCM_SERVICE_ACCOUNT missing, no push sent');
+            const sa = JSON.parse(process.env.FCM_SERVICE_ACCOUNT);
+            const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+            const now = Math.floor(Date.now() / 1000);
+            const body = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+            const jwt = body + '.' + crypto.sign('RSA-SHA256', Buffer.from(body), sa.private_key).toString('base64url');
+            const tok = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }) })).json();
+            const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${tok.access_token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ message: { topic: 'updates', notification: { title: 'SmartTools BD আপডেট', body: `নতুন ভার্সন ${process.env.VERSION} এসেছে। অ্যাপ খুলে আপডেট করুন।` }, android: { priority: 'high', collapse_key: 'update' } } }),
+            });
+            console.log(res.status, await res.text());
+            if (!res.ok) process.exit(1);
+          })();
+          EOF
+          else
+            gh release upload "v$VERSION" "SmartTools-BD-$VERSION.apk" --clobber
+          fi
