@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SmartTools BD Admin</title>
+<style>body{font-family:sans-serif;max-width:480px;margin:auto;padding:16px}input,textarea,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px}input[type=checkbox]{width:auto}textarea{height:90px}</style>
+<h2>অ্যাড কন্ট্রোল</h2>
+<form id="login"><input id="em" type="email" placeholder="ইমেইল" required><input id="pw" type="password" placeholder="পাসওয়ার্ড" required><button>লগইন</button></form>
+<form id="panel" hidden>
+<label><input type="checkbox" id="enabled"> অ্যাড চালু</label>
+<input id="smartlink" type="url" placeholder="Smart Link (https://...)">
+<textarea id="banner" placeholder="Banner কোড"></textarea>
+<input id="height" type="number" placeholder="Banner উচ্চতা (যেমন 60)">
+<textarea id="social" placeholder="Social Bar কোড (ঝুঁকিপূর্ণ: পেজের সব তথ্য পড়তে পারে)"></textarea>
+<button>Save</button><button type="button" id="out">লগআউট</button></form>
+<p id="msg"></p>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyC_9RPwUToQcTDs3w3Ddv4PVLkqs3aunS0",authDomain:"smart-tools-4f0b5.firebaseapp.com",projectId:"smart-tools-4f0b5",appId:"1:712244366799:web:f7374a57f5a353117e56ba"});
+const $=i=>document.getElementById(i),auth=firebase.auth(),doc=firebase.firestore().doc('apps/smarttools'),keys=['smartlink','banner','height','social'],say=t=>$('msg').textContent=t;
+$('login').onsubmit=e=>{e.preventDefault();auth.signInWithEmailAndPassword($('em').value,$('pw').value).catch(x=>say('লগইন হয়নি: '+x.code))};
+auth.onAuthStateChanged(async u=>{$('login').hidden=!!u;$('panel').hidden=true;if(!u)return;
+ try{const d=(await doc.get()).data()||{};$('enabled').checked=!!d.enabled;keys.forEach(k=>$(k).value=d[k]||'');$('panel').hidden=false;say('')}catch(x){say('ডেটা পড়া যায়নি: '+x.code)}});
+$('panel').onsubmit=e=>{e.preventDefault();const d={enabled:$('enabled').checked};keys.forEach(k=>d[k]=$(k).value.trim());
+ doc.set(d).then(()=>say('সেভ হয়েছে ✅')).catch(x=>say('সেভ হয়নি: '+x.code))};
+$('out').onclick=()=>auth.signOut();
+</script>
